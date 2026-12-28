@@ -5,6 +5,8 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <windows.h>
+
 using namespace std;
 
 // Global sensor variables
@@ -80,73 +82,86 @@ void checkSatelliteHealth() {
 
 // Main function
 
+
+
 int main() {
     srand(time(0));
 
     int startCycle = 1;
     bool writeHeader = false;
 
-    // Check existing CSV file
     ifstream existingFile("telemetry.csv");
 
     if (!existingFile || existingFile.peek() == EOF) {
         writeHeader = true;
-    }
-    else {
+    } else {
         string line;
-
-        // Skip CSV header
-        getline(existingFile, line);
-
-        // Read existing records
         while (getline(existingFile, line)) {
-            stringstream row(line);
-            string cycleText;
+            if (line.empty() || line.find("Timestamp") == 0)
+                continue;
 
-            getline(row, cycleText, ',');
+            stringstream ss(line);
+            string timestamp, cycleText;
 
-            if (!cycleText.empty()) {
+            getline(ss, timestamp, ',');
+            getline(ss, cycleText, ',');
+
+            try {
                 startCycle = stoi(cycleText) + 1;
+            } catch (...) {
+                continue;
             }
         }
     }
 
     existingFile.close();
 
-    // Open file in append mode
     ofstream logFile("telemetry.csv", ios::app);
 
     if (!logFile) {
-        cout << "Error opening telemetry file!";
+        cout << "Error opening telemetry.csv\n";
         return 1;
     }
 
-    // Write header only when needed
     if (writeHeader) {
-        logFile << "Cycle,Battery,Temperature,SolarPower,SignalStrength\n";
-    }
-
-    // Generate five new cycles
-    for (int cycle = startCycle; cycle < startCycle + 5; cycle++) {
-
-        cout << "\n\nMONITORING CYCLE: " << cycle << endl;
-
-        generateTelemetry();
-
-        logFile << cycle << ","
-                << batteryVoltage << ","
-                << temperature << ","
-                << solarPower << ","
-                << signalStrength << "\n";
-
-        displayTelemetry();
-        checkSatelliteHealth();
+        logFile << "Timestamp,Cycle,Battery,Temperature,SolarPower,SignalStrength\n";
     }
 
     logFile.close();
 
-    cout << "\nTelemetry data saved successfully!";
+    int cycle = startCycle;
+
+    while (true) {
+        generateTelemetry();
+        displayTelemetry();
+        checkSatelliteHealth();
+
+        time_t now = time(0);
+        tm* localTime = localtime(&now);
+
+        char timestamp[30];
+        strftime(timestamp, sizeof(timestamp),
+                 "%Y-%m-%d %H:%M:%S", localTime);
+
+        ofstream outputFile("telemetry.csv", ios::app);
+
+        outputFile << timestamp << ","
+                   << cycle << ","
+                   << batteryVoltage << ","
+                   << temperature << ","
+                   << solarPower << ","
+                   << signalStrength << "\n";
+
+        outputFile.close();
+
+        cycle++;
+
+        cout << "\nNext telemetry reading in 5 seconds...\n";
+Sleep (5000)   ;
+ }
 
     return 0;
 }
+
+
 
